@@ -1,104 +1,238 @@
-# Push da imagem da sua máquina para o repositório Amazon ECR
+# Subir Instancia EC2 instalar , conectar a instancia , instalar o docker, baixar a imagem e rodar o container com a aplicação. 
 
-Mandar a imagem criada na sua máquina para o reposiório da ECR da Amazon
-```
-## ☁️ Fase 1: Configuração do Amazon ECR
+## 🖥️ Fase 1: Provisionamento da Instância EC2
 
-### Passo 1.1: Acessar o Console AWS
+### Passo 1.1: Navegar para EC2
 
-1. Acesse [console.aws.amazon.com](https://console.aws.amazon.com)
-2. Faça login com suas credenciais
+1. No console AWS, busque por "EC2"
+2. Clique em "EC2"
 
-*[Espaço para print: Console AWS]*
+### Passo 1.2: Lançar instância
 
-### Passo 1.2: Navegar para o ECR
-
-1. Na barra de busca superior, digite "ECR"
-2. Clique em "Elastic Container Registry"
-
-*[Espaço para print: Busca pelo ECR]*
-
-### Passo 1.3: Criar um repositório
-
-1. Clique em "Create repository"
+1. Clique em "Launch Instance"
 2. Configure:
-   - **Visibility settings**: Private
-   - **Repository name**: `meu-website`
-   - **Tag immutability**: Disabled (padrão)
-   - **Scan on push**: Enabled (recomendado para segurança)
-3. Clique em "Create repository"
 
-*[Espaço para print: Formulário de criação do repositório]*
+#### Nome e tags
+- **Name**: `meu-website-server`
 
-### Passo 1.4: Anotar a URI do repositório
+#### Imagem de aplicação e sistema operacional
+- **AMI**: Amazon Linux 2023 (Free tier eligible)
 
-Após criar, você verá algo como:
-```
-123456789012.dkr.ecr.us-east-1.amazonaws.com/meu-website
-```
+*[Espaço para print: Seleção da AMI]*
 
-⚠️ **Importante**: Copie e guarde esta URI, você precisará dela!
+#### Tipo de instância
+- **Instance type**: t2.micro (Free tier eligible)
 
+*[Espaço para print: Seleção do tipo de instância]*
+
+#### Par de chaves
+- Clique em "Create new key pair"
+- **Key pair name**: `meu-website-key`
+- **Key pair type**: RSA
+- **Private key file format**: .pem (Linux/Mac) ou .ppk (Windows/PuTTY)
+- Clique em "Create key pair" e salve o arquivo
+
+⚠️ **IMPORTANTE**: Guarde este arquivo com segurança! Você precisará dele para acessar a EC2.
+
+*[Espaço para print: Criação do key pair]*
+
+#### Configurações de rede
+- **VPC**: Default
+- **Subnet**: No preference
+- **Auto-assign public IP**: Enable
+- **Firewall (security groups)**: Create security group
+  - **Security group name**: `meu-website-sg`
+  - **Description**: Security group for website
+
+#### Regras do Security Group
+Adicione as seguintes regras:
+
+| Type | Protocol | Port Range | Source |
+|------|----------|------------|--------|
+| SSH  | TCP      | 22         | My IP  |
+| HTTP | TCP      | 80         | 0.0.0.0/0 |
+
+*[Espaço para print: Configuração do Security Group]*
+
+#### Configurar armazenamento
+- **Volume**: 8 GiB gp3 (padrão)
+
+### Passo 1.3: Configurar IAM Role (Permissões para ECR)
+
+#### Criar IAM Role
+1. Em "Advanced details", encontre "IAM instance profile"
+2. Clique em "Create new IAM profile"
+3. Ou vá para IAM Console e:
+   - Clique em "Roles" → "Create role"
+   - **Trusted entity**: AWS service
+   - **Use case**: EC2
+   - **Permissions**: Adicione `AmazonEC2ContainerRegistryReadOnly`
+   - **Role name**: `EC2-ECR-Role`
+
+*[Espaço para print: Criação do IAM Role]*
+
+4. Volte para a configuração da EC2 e selecione o role criado
+
+### Passo 6.4: Revisar e lançar
+
+1. Revise todas as configurações
+2. Clique em "Launch instance"
+3. Aguarde a instância inicializar (status: running)
+
+*[Espaço para print: Instância EC2 rodando]*
+
+### Passo 6.5: Anotar informações importantes
+
+Anote:
+- **Public IP**: Ex: 54.123.45.67
+- **Instance ID**: Ex: i-0abc123def456789
 
 ---
 
-## 📤 Fase 2: Push da Imagem para o ECR
+## 🚀 Fase 2: Deploy na EC2
 
-### Passo 2.1: Configurar AWS CLI
+### Passo 2.1: Conectar à instância EC2
 
-Se ainda não configurou, execute:
+#### No Linux/Mac:
 ```bash
-aws configure
+# Ajustar permissões da chave
+chmod 400 meu-website-key.pem
+
+# Conectar via SSH
+ssh -i meu-website-key.pem ec2-user@54.123.45.67
 ```
 
-Você precisará fornecer:
-- **AWS Access Key ID**: Obtida no IAM
-- **AWS Secret Access Key**: Obtida no IAM
-- **Default region**: ex: us-east-1
-- **Default output format**: json
+#### No Windows (usando PuTTY):
+1. Converta a chave .pem para .ppk usando PuTTYgen
+2. Use PuTTY para conectar com a chave .ppk
 
-### Passo 2.2: Autenticar Docker com ECR
+Você verá:
+```
+   ,     #_
+   ~\_  ####_        Amazon Linux 2023
+  ~~  \_#####\
+  ~~     \###|
+  ~~       \#/ ___   https://aws.amazon.com/linux/amazon-linux-2023
+   ~~       V~' '->
+    ~~~         /
+      ~~._.   _/
+         _/ _/
+       _/m/'
+[ec2-user@ip-172-31-xx-xx ~]$
+```
+
+*[Espaço para print: Conexão SSH estabelecida]*
+
+### Passo 2.2: Instalar Docker na EC2
+
+```bash
+# Atualizar pacotes
+sudo yum update -y
+
+# Instalar Docker
+sudo yum install docker -y
+
+# Iniciar serviço Docker
+sudo systemctl start docker
+
+# Habilitar Docker no boot
+sudo systemctl enable docker
+
+# Adicionar ec2-user ao grupo docker
+sudo usermod -a -G docker ec2-user
+
+# Verificar instalação
+docker --version
+```
+
+### Passo 2.3: Fazer logout e login novamente
+
+```bash
+# Sair
+exit
+
+# Conectar novamente
+ssh -i meu-website-key.pem ec2-user@54.123.45.67
+```
+
+### Passo 2.4: Autenticar Docker com ECR na EC2
 
 ```bash
 aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin 123456789012.dkr.ecr.us-east-1.amazonaws.com
 ```
 
-⚠️ **Substitua**: 
-- `us-east-1` pela sua região
-- `123456789012` pelo seu Account ID
+*[Espaço para print: Login ECR na EC2]*
 
-Você deve ver:
-```
-Login Succeeded
-```
-
-
-### Passo 2.3: Tagar a imagem para o ECR
+### Passo 2.5: Pull da imagem do ECR
 
 ```bash
-docker tag meu-website:v1.0 123456789012.dkr.ecr.us-east-1.amazonaws.com/meu-website:v1.0
+docker pull 123456789012.dkr.ecr.us-east-1.amazonaws.com/meu-website:v1.0
 ```
 
-### Passo 2.4: Push da imagem
+Você verá:
+```
+v1.0: Pulling from meu-website
+Status: Downloaded newer image for 123456789012.dkr.ecr.us-east-1.amazonaws.com/meu-website:v1.0
+```
+
+*[Espaço para print: Pull concluído]*
+
+### Passo 2.6: Executar o container
 
 ```bash
-docker push 123456789012.dkr.ecr.us-east-1.amazonaws.com/meu-website:v1.0
+docker run -d -p 80:80 --name meu-website-prod --restart always 123456789012.dkr.ecr.us-east-1.amazonaws.com/meu-website:v1.0
 ```
 
-Você verá o progresso do upload:
+#### 🎓 Parâmetros importantes:
+- **--restart always**: Reinicia o container se a EC2 reiniciar
+- **-p 80:80**: Mapeia porta 80 (padrão HTTP)
+
+### Passo 2.7: Verificar se está rodando
+
+```bash
+# Verificar container
+docker ps
+
+# Verificar logs
+docker logs meu-website-prod
 ```
-The push refers to repository [123456789012.dkr.ecr.us-east-1.amazonaws.com/meu-website]
-abc123: Pushed
-def456: Pushed
-v1.0: digest: sha256:xyz789... size: 1234
-```
 
-
-### Passo 2.5: Verificar no Console AWS
-
-1. Volte ao ECR no console AWS
-2. Clique no seu repositório
-3. Você deve ver a imagem com a tag v1.0
-
+*[Espaço para print: Container rodando na EC2]*
 
 ---
+
+## ✅ Verificação e Testes
+
+### Teste 1: Acessar pelo navegador
+
+1. Abra seu navegador
+2. Digite o IP público da EC2: `http://54.123.45.67`
+3. Seu website deve aparecer! 🎉
+
+*[Espaço para print: Website funcionando na AWS]*
+
+### Teste 2: Verificar logs na EC2
+
+```bash
+# Logs do container
+docker logs -f meu-website-prod
+
+# Status do container
+docker stats meu-website-prod
+```
+
+### Teste 3: Testar reinicialização
+
+```bash
+# Parar o container
+docker stop meu-website-prod
+
+# Verificar se parou
+docker ps
+
+# Iniciar novamente
+docker start meu-website-prod
+
+# Verificar se voltou
+docker ps
+```
